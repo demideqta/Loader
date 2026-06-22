@@ -1,0 +1,106 @@
+--!strict
+
+--[[
+> This script was made by @demideqta
+
+> Loader is a script that loads all modules with start functions. If a 
+module has a different start function, make sure to put it in the
+Lifecycle table {} down below. It is very easy to use and provides info if
+there is any errors is causing module not to load.
+
+> Make sure to put this script inside of ServerScriptService or workspace 
+for it to work.
+
+> Thank you for using Loader.
+
+
+]]
+
+
+local ServerScriptService = game:GetService("ServerScriptService")
+
+-- Must have a folder with all modules to load
+local ModuleFolders = {
+	ServerScriptService:WaitForChild("Services"),
+}
+
+local ExcludedModules = {}
+
+local Lifecycle = {"Init", "Load"," Start"}
+
+local LoadedModules = {}
+
+-- Check if module has lifecycle functions
+local function HasLifecycle(moduleTable)
+	if typeof(moduleTable) ~= "table" then
+		return false
+	end
+
+	for _, name in ipairs(Lifecycle) do
+		if typeof(moduleTable[name]) == "function" then
+			return true
+		end
+	end
+
+	return false
+end
+
+-- Require modules 
+for _, Folder in ipairs(ModuleFolders) do
+	for _, Child in ipairs(Folder:GetChildren()) do
+		if not Child:IsA("ModuleScript") then
+			continue
+		end
+
+		if ExcludedModules[Child.Name] then
+			print(("[Loader] Skipping %s (excluded)"):format(Child.Name))
+			continue
+		end
+
+		local TimedOut = false
+
+		task.delay(10, function()
+			if not TimedOut then
+				warn(("[Loader] %s is taking too long to require."):format(Child:GetFullName()))
+			end
+		end)
+
+		local Success, Result = pcall(require, Child)
+
+		TimedOut = true
+
+		if not Success then
+			warn(("[Loader] Failed to require %s\n%s"):format(Child:GetFullName(), Result))
+			continue
+		end
+
+		-- Only keep modules with lifecycle functions
+		if HasLifecycle(Result) then
+			LoadedModules[Child.Name] = Result
+		end
+	end
+end
+
+for _, Stage in ipairs(Lifecycle) do
+	for Name, Module in pairs(LoadedModules) do
+		local Func = Module[Stage]
+
+		if typeof(Func) == "function" then
+			local Success, Err = pcall(function()
+				Func(Module)
+			end)
+
+			if not Success then
+				warn(("[Loader] Error in %s:%s()\n%s"):format(Name, Stage, Err))
+			end
+		end
+	end
+end
+
+print(("[Loader] Loaded %d lifecycle modules."):format((function()
+	local count = 0
+	for _ in pairs(LoadedModules) do
+		count += 1
+	end
+	return count
+end)()))
